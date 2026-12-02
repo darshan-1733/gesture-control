@@ -1,8 +1,9 @@
-# Gesture Control (web version 2)
+# Gesture Control (web version 3)
 
 Real-time hand gesture recognition that runs entirely in the browser. MediaPipe Hand
 Landmarker finds 21 points on your hand, a small rule-based classifier names one of five
-gestures (Open Palm, Fist, Thumbs Up, Peace, Pointing), and the gesture drives three modes.
+gestures (Open Palm, Fist, Thumbs Up, Peace, Pointing), and the gesture drives four modes:
+computer commands, text, drawing, and a game.
 No server, no build step, no cost. Video is processed on the device and never uploaded.
 
 ## Modes
@@ -10,6 +11,7 @@ No server, no build step, no cost. Video is processed on the device and never up
 | Mode | What you do |
 |---|---|
 | **Control** | Peace: next slide. Pointing: previous slide. Thumbs Up and Fist: volume up and down. Open Palm: rest. |
+| **Gesture to text** | Hold a gesture for about a second to add its word to a sentence: Open Palm is "Hello", Thumbs Up is "Yes", Fist is "No", Peace is "Thank you", Pointing is "I need help". Change any word in the list on the page (saved in your browser). Speak reads the sentence aloud, and Backspace and Clear edit it. |
 | **Air draw** | Point with one finger to draw. Fist lifts the pen. Peace changes colour. Hold Open Palm for 1 second to clear. Thumbs Up saves a PNG. |
 | **Rock Paper Scissors** | Fist is rock, Open Palm is paper, Peace is scissors. Press Play round, wait for the countdown, and show your move when it says Shoot. The computer picks its move before the countdown, so it cannot react to yours. |
 
@@ -38,6 +40,7 @@ style.css      light and dark themes, responsive layout
 app.js         camera, MediaPipe, drawing, and the three modes
 gestures.js    gesture rules and majority-vote smoother (pure logic)
 controller.js  gesture to action mapping, cooldowns, slide and volume logic (pure logic)
+text.js        gesture-to-text: hold-to-confirm word builder, sentence, default words (pure logic)
 draw.js        air-draw pen: smoothing, colour change, hold-to-clear, save (pure logic)
 game.js        rock-paper-scissors rules and round timing (pure logic)
 ```

@@ -16,11 +16,12 @@
     <span class="mark" aria-hidden="true"></span>
     <span class="name">Gesture Control</span>
   </div>
-  <p class="tagline">Control slides and volume, draw in the air, or beat the computer at Rock-Paper-Scissors. Everything runs in this tab.</p>
+  <p class="tagline">Turn hand gestures into commands and text, draw in the air, or beat the computer at Rock-Paper-Scissors. Everything runs in this tab.</p>
 </header>
 
 <nav class="modes" role="tablist" aria-label="Mode">
   <button class="mode on" role="tab" id="tab-control" aria-selected="true" aria-controls="panel-control" data-mode="control" type="button">Control</button>
+  <button class="mode" role="tab" id="tab-text" aria-selected="false" aria-controls="panel-text" data-mode="text" type="button">Gesture to text</button>
   <button class="mode" role="tab" id="tab-draw" aria-selected="false" aria-controls="panel-draw" data-mode="draw" type="button">Air draw</button>
   <button class="mode" role="tab" id="tab-game" aria-selected="false" aria-controls="panel-game" data-mode="game" type="button">Rock Paper Scissors</button>
 </nav>
@@ -86,6 +87,24 @@
       </div>
       <audio id="player" loop></audio>
     </div>
+    </div>
+
+    <div id="panel-text" role="tabpanel" aria-labelledby="tab-text" hidden>
+      <div class="sentence-box">
+        <p class="sentence empty" id="sentence" aria-live="polite">Hold a gesture to add a word.</p>
+        <div class="hold" role="progressbar" aria-label="Hold to confirm" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hold"><div class="hold-fill" id="hold-fill"></div></div>
+        <p class="hold-label" id="hold-label">Start the camera, then show a gesture.</p>
+      </div>
+      <div class="tools">
+        <button class="btn primary" id="t-speak" type="button">Speak</button>
+        <button class="btn" id="t-back" type="button">Backspace</button>
+        <button class="btn" id="t-clear" type="button">Clear</button>
+        <label class="check"><input type="checkbox" id="t-auto"> Say each word aloud</label>
+      </div>
+      <h3 class="vocab-h">Your words</h3>
+      <p class="vocab-sub">Each gesture adds the text next to it. Change any of them. They are saved in this browser.</p>
+      <div class="vocab" id="vocab"></div>
+      <button class="btn" id="t-defaults" type="button">Restore default words</button>
     </div>
 
     <div id="panel-draw" role="tabpanel" aria-labelledby="tab-draw" hidden>

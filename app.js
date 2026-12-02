@@ -2,6 +2,7 @@ import { GESTURES, NO_HAND, UNKNOWN, classify, MajorityVoteSmoother } from "./ge
 import { GestureController, Deck, DEFAULT_MAP, stepVolume } from "./controller.js";
 import { AirPen, COLORS } from "./draw.js";
 import { RpsGame, MOVES } from "./game.js";
+import { WordBuilder, Sentence, DEFAULT_WORDS, cleanWords, MAX_WORD_LENGTH } from "./text.js";
 
 // MediaPipe is loaded on demand so the page itself still works if the CDN is unreachable.
 const MP_VERSION = "0.10.14";
@@ -25,6 +26,10 @@ const el = {
   paperColor: $("paper-color"), paperClear: $("paper-clear"), paperSave: $("paper-save"),
   gWin: $("g-win"), gDraw: $("g-draw"), gLose: $("g-lose"), gCall: $("g-call"), gVs: $("g-vs"),
   gPlay: $("g-play"), gReset: $("g-reset"), gSeen: $("g-seen"),
+  // version 3: gesture to text
+  panelText: $("panel-text"), sentence: $("sentence"), hold: $("hold"), holdFill: $("hold-fill"), holdLabel: $("hold-label"),
+  tSpeak: $("t-speak"), tBack: $("t-back"), tClear: $("t-clear"), tAuto: $("t-auto"),
+  vocab: $("vocab"), tDefaults: $("t-defaults"),
 };
 
 /* ---------------------------------------------------------------- slides */
@@ -129,6 +134,7 @@ const HINTS = {
   control: "Turn control on, then hold a gesture for about half a second. Use <b>Open Palm</b> to rest without triggering anything.",
   draw: "Point with one finger to draw. A fist lifts the pen. Peace changes colour, a held open palm clears, thumbs up saves.",
   game: "Press Play round. After the countdown, show <b>Fist</b> (rock), <b>Open Palm</b> (paper) or <b>Peace</b> (scissors).",
+  text: "Hold a gesture for about a second to add its word to the sentence. Lower your hand or change gesture before adding the same word again.",
 };
 const pen = new AirPen();
 const game = new RpsGame();
@@ -148,9 +154,12 @@ function setMode(next) {
   el.panelControl.hidden = next !== "control";
   el.panelDraw.hidden = next !== "draw";
   el.panelGame.hidden = next !== "game";
+  el.panelText.hidden = next !== "text";
   el.guide.hidden = next !== "control";
   el.hint.innerHTML = HINTS[next];
   pen.reset();
+  builder.reset();
+  renderHold({ progress: 0, gesture: null });
   smoother.reset();
   if (game.busy) game.phase = "idle";
   if (next !== "control") { el.control.checked = false; setControl(false); }
@@ -231,6 +240,71 @@ function handleDraw(label, points, t) {
     else if (ev === "save") { savePaper(); flash("Saved"); }
   }
   drawPenCursor(points, label, t);
+}
+
+/* ---- gesture to text */
+const WORDS_KEY = "gesture-control.words";
+const builder = new WordBuilder({ holdMs: 800 });
+const sentence = new Sentence();
+const canSpeak = "speechSynthesis" in window;
+let words = loadWords();
+
+function loadWords() {
+  try {
+    const raw = localStorage.getItem(WORDS_KEY);
+    if (raw) return cleanWords(JSON.parse(raw));
+  } catch { /* storage blocked or unreadable: use the defaults */ }
+  return { ...DEFAULT_WORDS };
+}
+function saveWords() {
+  try { localStorage.setItem(WORDS_KEY, JSON.stringify(words)); } catch { /* storage blocked: words last until reload */ }
+}
+function buildVocab() {
+  el.vocab.innerHTML = GESTURES.map((g) => {
+    const id = `w-${g.replace(/\s+/g, "-").toLowerCase()}`;
+    return `<div class="vocab-row"><label for="${id}">${g}</label><input id="${id}" data-g="${g}" type="text" maxlength="${MAX_WORD_LENGTH}" autocomplete="off"></div>`;
+  }).join("");
+  syncVocab();
+}
+function syncVocab() {
+  for (const input of el.vocab.querySelectorAll("input")) input.value = words[input.dataset.g] ?? "";
+}
+function renderSentence() {
+  const text = sentence.text();
+  setText(el.sentence, text || "Hold a gesture to add a word.");
+  el.sentence.classList.toggle("empty", !text);
+}
+function renderHold(r) {
+  const pct = Math.round(r.progress * 100);
+  el.holdFill.style.width = `${pct}%`;
+  el.holdFill.classList.toggle("done", r.progress >= 1);
+  el.hold.setAttribute("aria-valuenow", String(pct));
+  let label = stream ? "Show a gesture and hold it for a moment." : "Start the camera, then show a gesture.";
+  if (r.gesture) {
+    label = r.progress >= 1
+      ? `${r.gesture}: added "${words[r.gesture]}". Lower your hand or change gesture to add more.`
+      : `Keep holding ${r.gesture} to add "${words[r.gesture]}"`;
+  }
+  setText(el.holdLabel, label);
+}
+function speak(text) {
+  if (!text || !canSpeak) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  } catch { /* speech not available here */ }
+}
+function handleText(label, t) {
+  const r = builder.update(label, t, words);
+  if (r.word) {
+    sentence.add(r.word);
+    renderSentence();
+    flash(`Added: ${r.word}`);
+    if (el.tAuto.checked) speak(r.word);
+  }
+  renderHold(r);
 }
 
 /* ---- rock paper scissors */
@@ -331,6 +405,8 @@ function stopCamera() {
   el.start.disabled = false; el.start.textContent = "Start camera";
   el.control.checked = false; setControl(false);
   pen.reset();
+  builder.reset();
+  renderHold({ progress: 0, gesture: null });
   if (game.busy) game.phase = "idle";
   syncAvailability();
   renderGame(NO_HAND);
@@ -372,6 +448,8 @@ function loop() {
       const fired = controller.trigger(label);
       if (fired) flash(fired.label);
     }
+  } else if (mode === "text") {
+    handleText(label, now);
   } else if (mode === "draw") {
     handleDraw(label, points, now);
   } else if (mode === "game") {
@@ -418,10 +496,24 @@ el.paperClear.addEventListener("click", clearPaper);
 el.paperSave.addEventListener("click", savePaper);
 el.gPlay.addEventListener("click", () => { if (stream && game.start(performance.now())) renderGame(NO_HAND); });
 el.gReset.addEventListener("click", () => { game.resetScore(); renderGame(NO_HAND); });
+el.tSpeak.addEventListener("click", () => speak(sentence.text()));
+el.tBack.addEventListener("click", () => { sentence.backspace(); renderSentence(); });
+el.tClear.addEventListener("click", () => { sentence.clear(); renderSentence(); });
+el.tDefaults.addEventListener("click", () => { words = { ...DEFAULT_WORDS }; saveWords(); syncVocab(); });
+el.vocab.addEventListener("input", (e) => {
+  const input = e.target.closest("input[data-g]");
+  if (!input) return;
+  words[input.dataset.g] = input.value.trim().slice(0, MAX_WORD_LENGTH);
+  saveWords();
+});
+el.tSpeak.hidden = !canSpeak;
+el.tAuto.closest("label").hidden = !canSpeak;
 
 buildDeck();
 buildGuide();
 applyVolume();
 el.fill.classList.remove("fired");
 updateSwatch();
+buildVocab();
+renderSentence();
 setMode("control");
